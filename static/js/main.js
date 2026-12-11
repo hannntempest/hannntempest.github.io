@@ -7,28 +7,83 @@
     root.setAttribute("data-theme", saved);
   }
 
-  if (toggle) {
-    toggle.addEventListener("click", function () {
-      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      root.setAttribute("data-theme", next);
-      localStorage.setItem("hp-theme", next);
-      if (typeof syncBgVideo === "function") syncBgVideo();
-    });
+  // Remove P5 intro curtain cleanly after animation ends
+  const curtain = document.getElementById("p5-curtain");
+  if (curtain) {
+    setTimeout(function () {
+      curtain.remove();
+    }, 1000);
   }
 
   // Year
   const yearEl = document.getElementById("year");
   if (yearEl) yearEl.textContent = String(new Date().getFullYear());
 
-  // Scroll Progress Bar
+  // Exact Top Scroll for Home / Brand links (prevents sticky-nav drag offset)
+  const mobileDrawer = document.getElementById("mobile-drawer");
+  const mobileBtn = document.getElementById("mobile-menu-btn");
+
+  function closeMobileMenu() {
+    if (!mobileDrawer || !mobileBtn) return;
+    mobileDrawer.classList.remove("open");
+    mobileDrawer.setAttribute("aria-hidden", "true");
+    mobileBtn.setAttribute("aria-expanded", "false");
+    mobileBtn.innerHTML = '<span class="hamburger-icon" aria-hidden="true">☰</span>';
+  }
+
+  if (mobileBtn && mobileDrawer) {
+    mobileBtn.addEventListener("click", function () {
+      const opening = !mobileDrawer.classList.contains("open");
+      if (opening) {
+        mobileDrawer.classList.add("open");
+        mobileDrawer.setAttribute("aria-hidden", "false");
+        mobileBtn.setAttribute("aria-expanded", "true");
+        mobileBtn.innerHTML = '<span class="hamburger-icon" aria-hidden="true">✕</span>';
+      } else {
+        closeMobileMenu();
+      }
+    });
+
+    mobileDrawer.querySelectorAll("a").forEach(function (link) {
+      link.addEventListener("click", closeMobileMenu);
+    });
+  }
+
+  document.querySelectorAll("[data-scroll-top]").forEach(function (el) {
+    el.addEventListener("click", function (e) {
+      e.preventDefault();
+      closeMobileMenu();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (history.replaceState) history.replaceState(null, "", "#home");
+    });
+  });
+
+  // Scroll Progress Bar + Active Nav Highlight
   const progressBar = document.getElementById("scroll-progress");
-  window.addEventListener("scroll", function () {
-    if (!progressBar) return;
+  const navLinks = document.querySelectorAll(".nav-links a[href^='#']");
+  const sections = Array.from(document.querySelectorAll("section[id]"));
+
+  function updateScrollUI() {
     const h = document.documentElement;
-    const max = h.scrollHeight - h.clientHeight;
-    const pct = max > 0 ? (h.scrollTop / max) * 100 : 0;
-    progressBar.style.width = pct.toFixed(2) + "%";
-  }, { passive: true });
+    if (progressBar) {
+      const max = h.scrollHeight - h.clientHeight;
+      const pct = max > 0 ? (h.scrollTop / max) * 100 : 0;
+      progressBar.style.width = pct.toFixed(2) + "%";
+    }
+
+    let currentId = "home";
+    for (let i = 0; i < sections.length; i++) {
+      if (sections[i].getBoundingClientRect().top <= 140) {
+        currentId = sections[i].id;
+      }
+    }
+    navLinks.forEach(function (a) {
+      a.classList.toggle("active", a.getAttribute("href") === "#" + currentId);
+    });
+  }
+
+  window.addEventListener("scroll", updateScrollUI, { passive: true });
+  updateScrollUI();
 
   // Scroll Reveal + Count-Up Metrics
   const revealEls = document.querySelectorAll(".reveal");
@@ -59,7 +114,7 @@
           io.unobserve(entry.target);
         }
       });
-    }, { threshold: 0.12 });
+    }, { threshold: 0.1 });
 
     revealEls.forEach(function (el) { io.observe(el); });
   } else {
@@ -88,16 +143,16 @@
               setTimeout(tick, 320);
               return;
             }
-            setTimeout(tick, 32);
+            setTimeout(tick, 30);
           } else {
             charIdx += 1;
             roleEl.textContent = current.slice(0, charIdx);
             if (charIdx === current.length) {
               deleting = true;
-              setTimeout(tick, 2200);
+              setTimeout(tick, 2100);
               return;
             }
-            setTimeout(tick, 52);
+            setTimeout(tick, 48);
           }
         }, 2000);
       }
@@ -121,7 +176,7 @@
     });
   });
 
-  // Project Detail Modal
+  // Project Detail Modal (Uniform No-Photo Technical Spec View)
   const modal = document.getElementById("project-modal");
   const dataNode = document.getElementById("projects-data");
   let projectsMap = {};
@@ -135,17 +190,9 @@
   function openProjectModal(id) {
     const p = projectsMap[id];
     if (!p || !modal) return;
-    const imgWrap = document.getElementById("modal-img-wrap");
-    const modalImg = document.getElementById("modal-img");
-    if (p.image) {
-      imgWrap.style.display = "block";
-      modalImg.src = "static/" + p.image;
-      modalImg.alt = p.name;
-      document.getElementById("modal-status").textContent = p.status;
-    } else {
-      imgWrap.style.display = "none";
-      modalImg.src = "";
-    }
+    const statusEl = document.getElementById("modal-status");
+    statusEl.textContent = p.status;
+    statusEl.className = "nophoto-status" + (p.status.indexOf("Active") !== -1 ? " status-active" : "");
     document.getElementById("modal-meta").textContent = p.code + " // " + p.role + " · " + p.period;
     document.getElementById("modal-title").textContent = p.name;
     document.getElementById("modal-subtitle").textContent = p.subtitle;
@@ -196,8 +243,50 @@
     el.addEventListener("click", closeModal);
   });
 
+  // Experience Photo Lightbox
+  const lightbox = document.getElementById("photo-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxCap = document.getElementById("lightbox-caption");
+
+  function openLightbox(src, caption) {
+    if (!lightbox || !lightboxImg) return;
+    lightboxImg.src = src;
+    lightboxImg.alt = caption || "";
+    if (lightboxCap) lightboxCap.textContent = caption || "";
+    lightbox.classList.add("open");
+    lightbox.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeLightbox() {
+    if (!lightbox) return;
+    lightbox.classList.remove("open");
+    lightbox.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+  }
+
+  document.querySelectorAll("[data-lightbox]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      openLightbox(el.getAttribute("data-lightbox"), el.getAttribute("data-lightbox-caption"));
+    });
+    el.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openLightbox(el.getAttribute("data-lightbox"), el.getAttribute("data-lightbox-caption"));
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-close-lightbox]").forEach(function (el) {
+    el.addEventListener("click", closeLightbox);
+  });
+
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") closeModal();
+    if (e.key === "Escape") {
+      closeModal();
+      closeLightbox();
+      closeMobileMenu();
+    }
   });
 
   // Copy Email Button
@@ -215,7 +304,7 @@
     });
   }
 
-  // Optimized Live Wallpaper Controller (reduced-motion, save-data, tab-visibility auto-pause, user toggle)
+  // Optimized Live Wallpaper Controller
   const bgVideo = document.getElementById("bg-video");
   const motionBtn = document.getElementById("bg-motion-toggle");
   const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -238,6 +327,15 @@
       if (p && typeof p.catch === "function") p.catch(function () {});
       if (motionBtn) motionBtn.innerHTML = '<span aria-hidden="true">⏸</span>';
     }
+  }
+
+  if (toggle) {
+    toggle.addEventListener("click", function () {
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      localStorage.setItem("hp-theme", next);
+      syncBgVideo();
+    });
   }
 
   if (bgVideo) {
