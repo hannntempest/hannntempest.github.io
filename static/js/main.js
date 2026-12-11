@@ -58,7 +58,9 @@
     });
   });
 
-  // Scroll Progress Bar + Active Nav Highlight
+  // Scroll Progress Bar + Reveal Navbar After Home (Fix-4) + Active Nav Highlight
+  const siteHeader = document.getElementById("site-header");
+  const profileSection = document.getElementById("profile");
   const progressBar = document.getElementById("scroll-progress");
   const navLinks = document.querySelectorAll(".nav-links a[href^='#']");
   const sections = Array.from(document.querySelectorAll("section[id]"));
@@ -69,6 +71,14 @@
       const max = h.scrollHeight - h.clientHeight;
       const pct = max > 0 ? (h.scrollTop / max) * 100 : 0;
       progressBar.style.width = pct.toFixed(2) + "%";
+    }
+
+    // Show navbar only once user scrolls into Profile (hidden cleanly on Home stage)
+    if (siteHeader && profileSection) {
+      const profileTop = profileSection.getBoundingClientRect().top;
+      const showNav = profileTop <= 130;
+      siteHeader.classList.toggle("is-visible", showNav);
+      if (!showNav) closeMobileMenu();
     }
 
     let currentId = "home";
@@ -83,6 +93,8 @@
   }
 
   window.addEventListener("scroll", updateScrollUI, { passive: true });
+  window.addEventListener("hashchange", function () { setTimeout(updateScrollUI, 60); });
+  window.addEventListener("load", updateScrollUI);
   updateScrollUI();
 
   // Scroll Reveal + Count-Up Metrics
